@@ -10,7 +10,8 @@
 # - Each 「?」 is filled with the value made into text by mysql_real_escape_string (bytes as X'…'). A 「?」 inside a string or a quoted name stays as it is.
 # - `DB実行する` without values can run several statements separated by 「;」 (the result is that of the last one).
 # - `DB最終番号取得する` is mysql_insert_id (the last AUTO_INCREMENT value).
-# - Values read: integers, decimals and DECIMAL are `DB数`, BINARY, VARBINARY and BLOB are `DBバイト列`, and the rest are `DB文字列`. BOOLEAN is TINYINT(1), so it is `DB数` 1 or 0; `DB真偽取出する` turns it into a truth value.
+# - Values read: integers and floating-point numbers are `DB数`; DECIMAL with a point is `DB十進` with all its digits (an integer DECIMAL, like SUM of an integer column, is `DB数`, and one with more than the 18 digits of a 十進 is `DB文字列`);
+#   a `DB十進` is sent as its digits. BINARY, VARBINARY and BLOB are `DBバイト列`, and the rest are `DB文字列`. BOOLEAN is TINYINT(1), so it is `DB数` 1 or 0; `DB真偽取出する` turns it into a truth value.
 #
 # A failure is a runtime error such as 「MySQL で『SELEC 1』を実行するのに失敗しました(You have an error in your SQL syntax; …)」, which `試行する` can catch.
 外部の「mysqlclient」 を 読み込む
@@ -18,6 +19,7 @@
 「標準」 を 読み込んで 使う
 「環境」 を 読み込む
 「蔵」 を 読み込んで 使う
+「十進」 を 読み込む
 
 # --- C の関数 ---
 
@@ -221,13 +223,35 @@ p を n で f に MY値読取する とは
 # 列の型(enum_field_types)と文字集合(63 は binary)で読み方を決める
 バイト列 を MY欄 で MY値にする は DB値
 b を f で MY値にする とは
-  もし （f の MY欄型） が MY数型である ならば （b を 文字列にして 数値にする） の DB数
+  もし （f の MY欄型） が MY十進型である ならば b を 文字列にして MY十進値にする
+  そうでなければ もし （f の MY欄型） が MY数型である ならば （b を 文字列にして 数値にする） の DB数
   そうでなければ もし （f の MY欄文字集合） = 63 かつ （f の MY欄型） が MYバイト型である ならば b の DBバイト列
   そうでなければ （b を 文字列にする） の DB文字列
 
-# DECIMAL・TINY・SHORT・LONG・FLOAT・DOUBLE・LONGLONG・INT24・YEAR・NEWDECIMAL
+# TINY・SHORT・LONG・FLOAT・DOUBLE・LONGLONG・INT24・YEAR
 数 が MY数型である は 真偽
-型 が MY数型である とは （0 と 1 と 2 と 3 と 4 と 5 と 8 と 9 と 13 と 246） が 型 を 含有である
+型 が MY数型である とは （1 と 2 と 3 と 4 と 5 と 8 と 9 と 13） が 型 を 含有である
+
+# DECIMAL・NEWDECIMAL
+数 が MY十進型である は 真偽
+型 が MY十進型である とは 型 = 0 または 型 = 246
+
+# A DECIMAL: an integer (no point, 18 digits or fewer, like SUM of an integer column) is a `DB数`, which holds it exactly; one with a point is a `DB十進`;
+# one with more digits than a 十進 holds is a `DB文字列`, so no digit is lost.
+文字列 を MY十進値にする は DB値
+文 を MY十進値にする とは
+  もし （文 が 「.」 を 含有である） = 偽 かつ （文 が MY整数字である） ならば （文 を 数値にする） の DB数
+  そうでなければ もし （文 を 十進内の十進読取する） が
+    d の 成功 ならば d の DB十進
+    理由 の 失敗 ならば 文 の DB文字列
+
+# Whether the string is an integer of 18 digits or fewer, with or without 「-」.
+文字列 が MY整数字である は 真偽
+文 が MY整数字である とは 本体 != 「」 かつ 本体 の 長さ <= 18 かつ （本体 を 文字分解する） が MY数字字であること で 全部真である
+ただし 本体 とは もし 文 が 「-」 で 先頭一致である ならば 文 から 1 を 先頭削除する そうでなければ 文
+
+文字列 が MY数字字である は 真偽
+c が MY数字字である とは （c を 文字コードにする） >= 48 かつ （c を 文字コードにする） <= 57
 
 # VARCHAR・TINY_BLOB・MEDIUM_BLOB・LONG_BLOB・BLOB・VAR_STRING・STRING
 数 が MYバイト型である は 真偽
@@ -293,6 +317,7 @@ m に 断片群 を 値群 で MY組立する とは 入出力手順
 番地 で DB値 を MY字句にする は 文字列 を 返す 入出力動作
 m で DB無 を MY字句にする とは 「NULL」 を 結果にする
 m で （n の DB数） を MY字句にする とは （n を 文字列化する） を 結果にする
+m で （d の DB十進） を MY字句にする とは （d を 十進内の十進文字列にする） を 結果にする
 m で （v の DB真偽） を MY字句にする とは （もし v ならば 「TRUE」 そうでなければ 「FALSE」） を 結果にする
 m で （b の DBバイト列） を MY字句にする とは （「X'」 + （（b を 数列にする） の それぞれ を MY十六進にして 「」 で 結合する） + 「'」） を 結果にする
 m で （s の DB文字列） を MY字句にする とは 入出力手順
@@ -316,4 +341,5 @@ MY確保する と MY解放する と MY低初期化する と MY低閉鎖する
   MY送信する と 空の表 と MY失敗する と MY結果群読取する と MY一結果読取する と MY行のない結果にする と MY表読取する と MY欄名にする と MY欄群読取する と
   MY一欄読取する と MY行群読取する と MY一行読取する と MY値群読取する と MY一値読取する と MY値読取する と MY値にする と MY数型である と
   MYバイト型である と MY断片化する と MY字群結合する と MY一字切断する と MY内一字切断する と MY差込展開する と MY有差込展開する と MY組立する と
+  MY十進型である と MY十進値にする と MY整数字である と MY数字字である と
   MY交互結合する と MY字句にする と MY十六進にする と MY十六進字にする は 非公開とする
