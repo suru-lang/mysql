@@ -14,7 +14,7 @@ kumu 追加 github.com/suru-lang/mysql
 
 「蔵」 (suru-lang/db) comes along as a dependency. libmysqlclient (MySQL 8.0 or later) is required on the system (the `外部依存` in 組.suru; if it is missing, kumu shows how to install it and stops).
 
-Suru 0.9.1 or later is required (the library writes its C functions with 「以下は外部の入出力動作です … 以上です」).
+Suru 0.9.1 or later is required (the library writes its C functions with 「以下は外部の入出力動作です … 以上です」). Version 0.3.0 and later load 「十進」, so they need the version of Suru after 0.14.0.
 
 - macOS: `brew install mysql-client`, then `export PKG_CONFIG_PATH="$(brew --prefix mysql-client)/lib/pkgconfig"`
 - Debian, Ubuntu: `sudo apt install libmysqlclient-dev`
@@ -50,7 +50,7 @@ All the functions are those of 「蔵」 (see its README). Replacing `MySQL駆�
 1. **Connecting.** `先 を MySQL駆動 で DB開封する` connects. `先` is `名前=値` pairs separated by spaces: `「host=127.0.0.1 port=3306 user=花子 password=… database=店」` (values can't contain spaces). Names left out are taken from the environment variables `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE`, so `「」` uses only them. Text is exchanged as utf8mb4.
 2. **Placeholders.** Statements are written with 「?」 as in all of 「蔵」. The driver puts each value into the statement as a literal before sending it: strings escaped with `mysql_real_escape_string`, byte strings as `X'…'`, numbers, `TRUE`/`FALSE` and `NULL`. 「?」 inside strings and quoted names is left alone, and a different number of 「?」 and values is a runtime error.
 3. **Several statements.** The connection allows several statements, so `DB実行する` can run statements separated by 「;」 at once; all results are read and the last one is returned.
-4. **Values read back.** Integer, decimal and DECIMAL columns become `DB数`, binary columns (BINARY, VARBINARY, BLOB) `DBバイト列`, NULL `DB無`, and everything else `DB文字列`. BOOLEAN is TINYINT(1) in MySQL, so it reads back as the `DB数` 1 or 0 (`DB真偽取出する` turns it into a truth value).
+4. **Values read back.** Integer and floating-point columns become `DB数`. A DECIMAL with a decimal point becomes `DB十進` with all its digits (`DB十進取出する` gives the `十進`), so amounts of money lose no digits; an integer DECIMAL (like `SUM` of a BIGINT column) stays `DB数`, which holds it exactly, and one with more than 18 digits becomes `DB文字列`. A `DB十進` is sent as its digits. Other columns: binary columns (BINARY, VARBINARY, BLOB) `DBバイト列`, NULL `DB無`, and everything else `DB文字列`. BOOLEAN is TINYINT(1) in MySQL, so it reads back as the `DB数` 1 or 0 (`DB真偽取出する` turns it into a truth value).
 5. **The last id.** `DB最終番号取得する` is `mysql_insert_id`: the AUTO_INCREMENT value of the last INSERT on the connection.
 6. **Failures are runtime errors.** They carry MySQL's message, like 「MySQL で『SELEC 1』を実行するのに失敗しました(You have an error in your SQL syntax; …)」 ("failed to run 『SELEC 1』 in MySQL (…)"), and are catchable with `試行する`. Note that MySQL commits implicitly on statements like CREATE TABLE, so they can't be rolled back by `DB取引する`.
 
